@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import ayudaIcon from '../img/ayuda.png'
 import consultaIcon from '../img/consulta.png'
 import datosIcon from '../img/datos.png'
+import logoFallback from '../img/logo_registro.jpeg'
 
 const MODAL_ANIMATION_MS = 280
+const CERTIFICATE_ANIMATION_MS = 280
 
 const officeCards = [
   {
@@ -35,6 +37,14 @@ const apiSources = [
     endpoint: '/api/redam-local/api/v1/registro-redam',
   },
 ]
+
+const logoUrl = '/asset-proxy/logo-drp.png'
+
+function handleLogoError(event) {
+  if (event.currentTarget.src !== logoFallback) {
+    event.currentTarget.src = logoFallback
+  }
+}
 
 function EyeIcon() {
   return (
@@ -82,6 +92,18 @@ function buildQueryString(formData) {
   return params.toString()
 }
 
+function sanitizeInputValue(name, value) {
+  if (name === 'documento') {
+    return value.replace(/\D/g, '')
+  }
+
+  if (name === 'nombres' || name === 'apellidos') {
+    return value.replace(/[^\p{L}\s]/gu, '')
+  }
+
+  return value
+}
+
 async function fetchApiResults(source, queryString) {
   const response = await fetch(`${source.endpoint}?${queryString}`)
   const data = await response.json()
@@ -91,15 +113,10 @@ async function fetchApiResults(source, queryString) {
   }
 
   return {
+    key: source.key,
     label: source.label,
     data,
   }
-}
-
-function buildResultsMessage(results) {
-  return results
-    .map((result) => `${result.label}:\n${JSON.stringify(result.data, null, 2)}`)
-    .join('\n\n')
 }
 
 function getSummaryState(results) {
@@ -116,6 +133,183 @@ function getApisWithResultsCount(results) {
   }).length
 }
 
+function formatDisplayDate(value) {
+  if (!value) {
+    return 'Sin dato'
+  }
+
+  const normalizedValue = String(value).trim()
+
+  if (!normalizedValue) {
+    return 'Sin dato'
+  }
+
+  const dateMatch = normalizedValue.match(/^(\d{2}-\d{2}-\d{4})/)
+
+  if (dateMatch) {
+    return dateMatch[1]
+  }
+
+  const isoDateMatch = normalizedValue.match(/^(\d{4})-(\d{2})-(\d{2})/)
+
+  if (isoDateMatch) {
+    const [, year, month, day] = isoDateMatch
+    return `${day}-${month}-${year}`
+  }
+
+  return normalizedValue
+}
+
+function getVisualizationRecords(results) {
+  return results.flatMap((result) => {
+    const content = Array.isArray(result.data?.contenido) ? result.data.contenido : []
+
+    if (result.key === 'api1') {
+      return content.map((item) => ({
+        fullName: item.deudor?.trim() || 'Sin dato',
+        tribunal: item.juzgado?.trim() || 'Sin dato',
+        startDate: formatDisplayDate(
+          item.alta || item.fechaAlta || item.fecha_alta || item.fechaAltaRegistro || item.fechaRegistro,
+        ),
+      }))
+    }
+
+    return content.map((item) => ({
+      fullName:
+        [item.apellidoDeudor, item.nombreDeudor]
+          .filter(Boolean)
+          .join(', ')
+          .trim() || 'Sin dato',
+      tribunal: item.tribunal?.trim() || 'Sin dato',
+      startDate: formatDisplayDate(
+        item.alta || item.fechaAlta || item.fecha_alta || item.fechaAltaRegistro || item.fechaRegistro,
+      ),
+    }))
+  })
+}
+
+function getConsultationDate(results) {
+  const firstDate = results.find((result) => result.data?.fechaHoraConsulta)?.data?.fechaHoraConsulta
+  return firstDate || 'Sin dato'
+}
+
+function getApiErrorMessage(source, reason) {
+  if (reason instanceof Error && reason.message) {
+    return `${source.label}: ${reason.message}`
+  }
+
+  return `${source.label}: no se pudo consultar esta API.`
+}
+
+function getVisualizationData(resultModal) {
+  if (!resultModal) {
+    return null
+  }
+
+  return {
+    dni: resultModal.dni,
+    consultationDate: getConsultationDate(resultModal.responses),
+    summaryState: getSummaryState(resultModal.responses),
+    records: getVisualizationRecords(resultModal.responses),
+  }
+}
+
+async function waitForImages(container) {
+  const images = Array.from(container.querySelectorAll('img'))
+
+  await Promise.all(
+    images.map((image) => {
+      if (image.complete) {
+        return Promise.resolve()
+      }
+
+      return new Promise((resolve) => {
+        const finalize = () => resolve()
+
+        image.addEventListener('load', finalize, { once: true })
+        image.addEventListener('error', finalize, { once: true })
+      })
+    }),
+  )
+}
+
+function CertificateDocument({ data }) {
+  if (!data) {
+    return null
+  }
+
+  return (
+    <article className="certificate-paper">
+      <header className="certificate-header">
+        <img
+          src={logoUrl}
+          alt="Poder Judicial Mendoza"
+          className="certificate-logo"
+          onError={handleLogoError}
+        />
+      </header>
+
+      <h2 className="certificate-title">DEUDORES ALIMENTARIOS MOROSOS</h2>
+
+      <p className="certificate-intro">
+        Por la presente se deja constancia que el documento
+        <strong> {data.dni}, </strong>
+        <strong>{data.summaryState.toUpperCase()}</strong>
+        {' '}
+        {data.summaryState === 'Si'
+          ? 'se encuentra inscripto en el'
+          : 'no se encuentra inscripto en el'}
+        <strong>
+          {' '}Registro de Deudores Alimentarios Morosos (Re.D.A.M.) de la Provincia de Mendoza
+        </strong>
+        .
+      </p>
+
+      <p className="certificate-legal">
+        conforme lo establecido por la Ley 6.879 del 26 de febrero de 2001 modificada por la Ley 8.326 del 27 de Julio de 2011 y Acordada 24.325 del 19 de Junio de 2012 de la Suprema Corte de Justicia de la Provincia.
+      </p>
+
+      {data.records.length > 0 ? (
+        <>
+          <div className="certificate-meta">
+            <h3>Registros Encontrados</h3>
+            <p>Consulta realizada el: {data.consultationDate}</p>
+          </div>
+
+          <div className="certificate-records">
+            <div className="certificate-records__head">
+              <span>Apellidos y Nombres</span>
+              <span>Tribunal</span>
+              <span>Fecha de alta</span>
+            </div>
+
+            {data.records.map((record, index) => (
+              <div className="certificate-records__row" key={`${record.fullName}-${record.tribunal}-${index}`}>
+                <span>
+                  <small>Apellidos y Nombres</small>
+                  {record.fullName}
+                </span>
+                <span>
+                  <small>Tribunal</small>
+                  {record.tribunal}
+                </span>
+                <span>
+                  <small>Fecha de alta</small>
+                  {record.startDate}
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        <p className="certificate-consultation-date">
+          Consulta realizada el: {data.consultationDate}
+        </p>
+      )}
+    </article>
+  )
+}
+
 function App() {
   const [formData, setFormData] = useState({
     documento: '',
@@ -126,7 +320,12 @@ function App() {
   const [isSearching, setIsSearching] = useState(false)
   const [resultModal, setResultModal] = useState(null)
   const [isClosingResultModal, setIsClosingResultModal] = useState(false)
+  const [visualizationModal, setVisualizationModal] = useState(null)
+  const [isClosingVisualizationModal, setIsClosingVisualizationModal] = useState(false)
+  const [isDownloading, setIsDownloading] = useState(false)
   const closeTimeoutRef = useRef(null)
+  const certificateCloseTimeoutRef = useRef(null)
+  const downloadCertificateRef = useRef(null)
 
   const isFormComplete = Object.values(formData).every((value) => value.trim() !== '')
 
@@ -135,15 +334,20 @@ function App() {
       if (closeTimeoutRef.current) {
         clearTimeout(closeTimeoutRef.current)
       }
+
+      if (certificateCloseTimeoutRef.current) {
+        clearTimeout(certificateCloseTimeoutRef.current)
+      }
     }
   }, [])
 
   const handleChange = (event) => {
     const { name, value } = event.target
+    const sanitizedValue = sanitizeInputValue(name, value)
 
     setFormData((current) => ({
       ...current,
-      [name]: value,
+      [name]: sanitizedValue,
     }))
 
     if (showError) {
@@ -164,31 +368,51 @@ function App() {
 
     try {
       const queryString = buildQueryString(formData)
-      const responses = await Promise.all(apiSources.map((source) => fetchApiResults(source, queryString)))
+      const settledResponses = await Promise.allSettled(
+        apiSources.map((source) => fetchApiResults(source, queryString)),
+      )
+
+      const responses = settledResponses
+        .filter((result) => result.status === 'fulfilled')
+        .map((result) => result.value)
+
+      const apiErrors = settledResponses
+        .map((result, index) => {
+          if (result.status === 'rejected') {
+            return getApiErrorMessage(apiSources[index], result.reason)
+          }
+
+          return null
+        })
+        .filter(Boolean)
+
+      if (!responses.length) {
+        throw new Error(apiErrors.join('\n') || 'No se pudo consultar ninguna API.')
+      }
 
       if (closeTimeoutRef.current) {
         clearTimeout(closeTimeoutRef.current)
         closeTimeoutRef.current = null
       }
 
+      if (certificateCloseTimeoutRef.current) {
+        clearTimeout(certificateCloseTimeoutRef.current)
+        certificateCloseTimeoutRef.current = null
+      }
+
       setIsClosingResultModal(false)
+      setIsClosingVisualizationModal(false)
+      setVisualizationModal(null)
       setResultModal({
         dni: formData.documento.trim(),
         responses,
+        apiErrors,
       })
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Ocurrio un error al consultar las APIs.')
     } finally {
       setIsSearching(false)
     }
-  }
-
-  const handleShowRawResults = () => {
-    if (!resultModal) {
-      return
-    }
-
-    window.alert(buildResultsMessage(resultModal.responses))
   }
 
   const handleCloseResultModal = () => {
@@ -205,16 +429,99 @@ function App() {
     }, MODAL_ANIMATION_MS)
   }
 
+  const handleOpenVisualization = () => {
+    if (!resultModal) {
+      return
+    }
+
+    const visualizationData = getVisualizationData(resultModal)
+
+    if (certificateCloseTimeoutRef.current) {
+      clearTimeout(certificateCloseTimeoutRef.current)
+      certificateCloseTimeoutRef.current = null
+    }
+
+    setIsClosingVisualizationModal(false)
+    setVisualizationModal(visualizationData)
+  }
+
+  const handleCloseVisualization = () => {
+    if (!visualizationModal || isClosingVisualizationModal) {
+      return
+    }
+
+    setIsClosingVisualizationModal(true)
+
+    certificateCloseTimeoutRef.current = setTimeout(() => {
+      setVisualizationModal(null)
+      setIsClosingVisualizationModal(false)
+      certificateCloseTimeoutRef.current = null
+    }, CERTIFICATE_ANIMATION_MS)
+  }
+
+  const handleDownloadCertificate = async () => {
+    if (!downloadCertificateRef.current || !resultModal || isDownloading) {
+      return
+    }
+
+    try {
+      setIsDownloading(true)
+      await waitForImages(downloadCertificateRef.current)
+      const { default: html2pdf } = await import('html2pdf.js')
+      const exportWidth = downloadCertificateRef.current.scrollWidth
+      const exportHeight = downloadCertificateRef.current.scrollHeight
+
+      const exporter = html2pdf()
+        .set({
+          margin: [6, 6, 6, 6],
+          filename: 'Certificado de Deudores Alimentarios Morosos.pdf',
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: {
+            scale: 2,
+            useCORS: true,
+            backgroundColor: '#ffffff',
+            width: exportWidth,
+            windowWidth: exportWidth,
+            height: exportHeight,
+            windowHeight: exportHeight,
+            scrollX: 0,
+            scrollY: 0,
+          },
+          jsPDF: {
+            unit: 'mm',
+            format: 'a4',
+            orientation: 'landscape',
+          },
+          pagebreak: { mode: ['avoid-all', 'css'] },
+        })
+        .from(downloadCertificateRef.current)
+
+      await exporter.save()
+    } catch (error) {
+      window.alert(
+        error instanceof Error
+          ? error.message
+          : 'No se pudo descargar el certificado en PDF.',
+      )
+    } finally {
+      setIsDownloading(false)
+    }
+  }
+
   const summaryState = resultModal ? getSummaryState(resultModal.responses) : 'No'
   const apisWithResults = resultModal ? getApisWithResultsCount(resultModal.responses) : 0
+  const canVisualize = Boolean(resultModal)
+  const hasApiWarnings = resultModal ? resultModal.apiErrors.length > 0 : false
+  const downloadVisualizationData = getVisualizationData(resultModal)
 
   return (
     <div className={`app-shell${resultModal ? ' app-shell--modal-open' : ''}`}>
       <header className="topbar">
         <img
-          src="https://rpd-testing.jus.mendoza.gov.ar/vub/pres/imagenes/logo-drp.png"
+          src={logoUrl}
           alt="Poder Judicial Mendoza"
           className="brand-logo"
+          onError={handleLogoError}
         />
       </header>
 
@@ -254,6 +561,7 @@ function App() {
                 name="documento"
                 value={formData.documento}
                 onChange={handleChange}
+                inputMode="numeric"
                 aria-invalid={showError && formData.documento.trim() === ''}
                 className={showError && formData.documento.trim() === '' ? 'input-error' : ''}
                 required
@@ -267,6 +575,7 @@ function App() {
                 name="nombres"
                 value={formData.nombres}
                 onChange={handleChange}
+                autoCapitalize="words"
                 aria-invalid={showError && formData.nombres.trim() === ''}
                 className={showError && formData.nombres.trim() === '' ? 'input-error' : ''}
                 required
@@ -280,6 +589,7 @@ function App() {
                 name="apellidos"
                 value={formData.apellidos}
                 onChange={handleChange}
+                autoCapitalize="words"
                 aria-invalid={showError && formData.apellidos.trim() === ''}
                 className={showError && formData.apellidos.trim() === '' ? 'input-error' : ''}
                 required
@@ -309,17 +619,82 @@ function App() {
         <div className={`result-layer${isClosingResultModal ? ' result-layer--closing' : ''}`}>
           <div className="result-backdrop" onClick={handleCloseResultModal} />
 
-          <section className="result-modal" aria-modal="true" role="dialog">
-            <div className="result-modal__header">
-              <div>
-                <h3>Resultado de la consulta</h3>
-                <p>
-                  {apisWithResults > 0
-                    ? 'Se encontraron coincidencias.'
-                    : 'No se encontraron coincidencias.'}
-                </p>
+          <div className="result-stack">
+            <section className="result-modal" aria-modal="true" role="dialog">
+              <div className="result-modal__header">
+                <div>
+                  <h3>Resultado de la consulta</h3>
+                  <p>
+                    {apisWithResults > 0
+                      ? 'Se encontraron coincidencias.'
+                      : 'No se encontraron coincidencias.'}
+                  </p>
+                  {hasApiWarnings ? (
+                    <p className="result-warning">
+                      {resultModal.apiErrors.join(' ')}
+                    </p>
+                  ) : null}
+                </div>
               </div>
 
+              <div className="result-table">
+                <div className="result-table__head">
+                  <span className="result-table__dni-column">DNI</span>
+                  <span className="result-table__cell-center result-table__deudor-column">Es Deudor?</span>
+                  <span className="result-table__cell-center">Visualizar/Descargar</span>
+                </div>
+
+                <div className="result-table__row">
+                  <div className="result-table__row-cell result-table__dni-column">
+                    <span className="result-table__mobile-label">DNI</span>
+                    <span>{resultModal.dni}</span>
+                  </div>
+
+                  <div className="result-table__row-cell result-table__cell-center result-table__deudor-column">
+                    <span className="result-table__mobile-label">Es Deudor?</span>
+                    <span
+                      className={`status-pill${
+                        summaryState === 'Si' ? ' status-pill--positive' : ''
+                      }`}
+                    >
+                      {summaryState}
+                    </span>
+                  </div>
+
+                  <div className="result-table__row-cell result-table__cell-center">
+                    <span className="result-table__mobile-label">Visualizar/Descargar</span>
+                    <div className="result-actions">
+                      <button
+                        type="button"
+                        className="icon-button icon-button--ghost"
+                        onClick={handleOpenVisualization}
+                        aria-label="Visualizar constancia"
+                        disabled={!canVisualize}
+                      >
+                        <EyeIcon />
+                      </button>
+
+                      <button
+                        type="button"
+                        className="icon-button icon-button--filled"
+                        aria-label="Descargar respuesta"
+                        onClick={handleDownloadCertificate}
+                        disabled={isDownloading}
+                        title={
+                          isDownloading
+                            ? 'Descargando certificado...'
+                            : 'Descargar certificado en PDF'
+                        }
+                      >
+                        <DownloadIcon />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <div className="result-footer">
               <button
                 type="button"
                 className="result-close"
@@ -328,57 +703,39 @@ function App() {
                 Cerrar
               </button>
             </div>
+          </div>
+        </div>
+      ) : null}
 
-            <div className="result-table">
-              <div className="result-table__head">
-                <span className="result-table__dni-column">DNI</span>
-                <span className="result-table__cell-center result-table__deudor-column">Es Deudor?</span>
-                <span className="result-table__cell-center">Visualizar/Descargar</span>
-              </div>
+      {visualizationModal ? (
+        <div
+          className={`certificate-layer${
+            isClosingVisualizationModal ? ' certificate-layer--closing' : ''
+          }`}
+        >
+          <div className="certificate-backdrop" onClick={handleCloseVisualization} />
 
-              <div className="result-table__row">
-                <div className="result-table__row-cell result-table__dni-column">
-                  <span className="result-table__mobile-label">DNI</span>
-                  <span>{resultModal.dni}</span>
-                </div>
+          <section className="certificate-modal" aria-modal="true" role="dialog">
+            <CertificateDocument data={visualizationModal} />
 
-                <div className="result-table__row-cell result-table__cell-center result-table__deudor-column">
-                  <span className="result-table__mobile-label">Es Deudor?</span>
-                  <span
-                    className={`status-pill${
-                      summaryState === 'Si' ? ' status-pill--positive' : ''
-                    }`}
-                  >
-                    {summaryState}
-                  </span>
-                </div>
-
-                <div className="result-table__row-cell result-table__cell-center">
-                  <span className="result-table__mobile-label">Visualizar/Descargar</span>
-                  <div className="result-actions">
-                    <button
-                      type="button"
-                      className="icon-button icon-button--ghost"
-                      onClick={handleShowRawResults}
-                      aria-label="Ver respuesta JSON"
-                    >
-                      <EyeIcon />
-                    </button>
-
-                    <button
-                      type="button"
-                      className="icon-button icon-button--filled"
-                      aria-label="Descargar respuesta"
-                      disabled
-                      title="La descarga la agregamos en el siguiente paso"
-                    >
-                      <DownloadIcon />
-                    </button>
-                  </div>
-                </div>
-              </div>
+            <div className="certificate-footer">
+              <button
+                type="button"
+                className="certificate-close"
+                onClick={handleCloseVisualization}
+              >
+                Cerrar
+              </button>
             </div>
           </section>
+        </div>
+      ) : null}
+
+      {downloadVisualizationData ? (
+        <div className="pdf-capture-shell" aria-hidden="true">
+          <div className="pdf-capture-frame" ref={downloadCertificateRef}>
+            <CertificateDocument data={downloadVisualizationData} />
+          </div>
         </div>
       ) : null}
     </div>

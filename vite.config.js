@@ -18,6 +18,12 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/redam-local/, ''),
       },
+      '/asset-proxy/logo-drp.png': {
+        target: 'https://rpd-testing.jus.mendoza.gov.ar',
+        changeOrigin: true,
+        secure: false,
+        rewrite: () => '/vub/pres/imagenes/logo-drp.png',
+      },
     },
   },
 })
