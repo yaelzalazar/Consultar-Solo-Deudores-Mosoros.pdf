@@ -809,6 +809,17 @@ input {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    align-items: center;
+    text-align: center;
+  }
+
+  .certificate-records__row span:nth-child(2) {
+    justify-self: stretch;
+    width: 100%;
+    text-align: center;
+    transform: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .certificate-records__row small {
