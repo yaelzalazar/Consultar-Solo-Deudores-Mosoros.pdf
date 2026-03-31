@@ -6,6 +6,8 @@ import logoFallback from '../img/logo_registro.jpeg'
 
 const MODAL_ANIMATION_MS = 280
 const CERTIFICATE_ANIMATION_MS = 280
+const API_TIMEOUT_MS = 12000
+const SERVICE_ISSUE_MESSAGE = 'Estamos experimentando inconvenientes, por favor intentelo mas tarde.'
 
 const officeCards = [
   {
@@ -105,17 +107,32 @@ function sanitizeInputValue(name, value) {
 }
 
 async function fetchApiResults(source, queryString) {
-  const response = await fetch(`${source.endpoint}?${queryString}`)
-  const data = await response.json()
+  const controller = new AbortController()
+  const timeoutId = window.setTimeout(() => controller.abort(), API_TIMEOUT_MS)
 
-  if (!response.ok) {
-    throw new Error(data?.mensaje || `Error en ${source.label}`)
-  }
+  try {
+    const response = await fetch(`${source.endpoint}?${queryString}`, {
+      signal: controller.signal,
+    })
+    const data = await response.json()
 
-  return {
-    key: source.key,
-    label: source.label,
-    data,
+    if (!response.ok) {
+      throw new Error(data?.mensaje || `Error en ${source.label}`)
+    }
+
+    return {
+      key: source.key,
+      label: source.label,
+      data,
+    }
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new Error(`Tiempo de espera agotado en ${source.label}`)
+    }
+
+    throw error
+  } finally {
+    window.clearTimeout(timeoutId)
   }
 }
 
@@ -189,8 +206,15 @@ function getVisualizationRecords(results) {
 }
 
 function getConsultationDate(results) {
-  const firstDate = results.find((result) => result.data?.fechaHoraConsulta)?.data?.fechaHoraConsulta
-  return firstDate || 'Sin dato'
+  const localApiDate = results.find((result) => result.key === 'api2' && result.data?.fechaHoraConsulta)
+    ?.data?.fechaHoraConsulta
+
+  if (localApiDate) {
+    return localApiDate
+  }
+
+  const fallbackDate = results.find((result) => result.data?.fechaHoraConsulta)?.data?.fechaHoraConsulta
+  return fallbackDate || 'Sin dato'
 }
 
 function getApiErrorMessage(source, reason) {
@@ -233,13 +257,13 @@ async function waitForImages(container) {
   )
 }
 
-function CertificateDocument({ data }) {
+function CertificateDocument({ data, variant = 'screen' }) {
   if (!data) {
     return null
   }
 
   return (
-    <article className="certificate-paper">
+    <article className={`certificate-paper${variant === 'pdf' ? ' certificate-paper--pdf' : ''}`}>
       <header className="certificate-header">
         <img
           src={logoUrl}
@@ -323,6 +347,7 @@ function App() {
   const [visualizationModal, setVisualizationModal] = useState(null)
   const [isClosingVisualizationModal, setIsClosingVisualizationModal] = useState(false)
   const [isDownloading, setIsDownloading] = useState(false)
+  const [noticeModal, setNoticeModal] = useState(null)
   const closeTimeoutRef = useRef(null)
   const certificateCloseTimeoutRef = useRef(null)
   const downloadCertificateRef = useRef(null)
@@ -353,6 +378,10 @@ function App() {
     if (showError) {
       setShowError(false)
     }
+  }
+
+  const handleCloseNoticeModal = () => {
+    setNoticeModal(null)
   }
 
   const handleSubmit = async (event) => {
@@ -403,13 +432,17 @@ function App() {
       setIsClosingResultModal(false)
       setIsClosingVisualizationModal(false)
       setVisualizationModal(null)
+      setNoticeModal(null)
       setResultModal({
         dni: formData.documento.trim(),
         responses,
         apiErrors,
       })
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Ocurrio un error al consultar las APIs.')
+      setNoticeModal({
+        title: 'Atención',
+        message: SERVICE_ISSUE_MESSAGE,
+      })
     } finally {
       setIsSearching(false)
     }
@@ -490,7 +523,7 @@ function App() {
           jsPDF: {
             unit: 'mm',
             format: 'a4',
-            orientation: 'landscape',
+            orientation: 'portrait',
           },
           pagebreak: { mode: ['avoid-all', 'css'] },
         })
@@ -498,11 +531,10 @@ function App() {
 
       await exporter.save()
     } catch (error) {
-      window.alert(
-        error instanceof Error
-          ? error.message
-          : 'No se pudo descargar el certificado en PDF.',
-      )
+      setNoticeModal({
+        title: 'Atención',
+        message: 'No se pudo descargar el certificado en PDF. Intente nuevamente.',
+      })
     } finally {
       setIsDownloading(false)
     }
@@ -734,8 +766,25 @@ function App() {
       {downloadVisualizationData ? (
         <div className="pdf-capture-shell" aria-hidden="true">
           <div className="pdf-capture-frame" ref={downloadCertificateRef}>
-            <CertificateDocument data={downloadVisualizationData} />
+            <CertificateDocument data={downloadVisualizationData} variant="pdf" />
           </div>
+        </div>
+      ) : null}
+
+      {noticeModal ? (
+        <div className="notice-layer" role="alertdialog" aria-modal="true" aria-labelledby="notice-title">
+          <div className="notice-backdrop" onClick={handleCloseNoticeModal} />
+
+          <section className="notice-modal">
+            <h3 id="notice-title">{noticeModal.title}</h3>
+            <p>{noticeModal.message}</p>
+
+            <div className="notice-actions">
+              <button type="button" className="notice-close" onClick={handleCloseNoticeModal}>
+                Aceptar
+              </button>
+            </div>
+          </section>
         </div>
       ) : null}
     </div>

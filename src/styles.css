@@ -399,6 +399,71 @@ input {
   gap: 14px;
 }
 
+.notice-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.notice-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 32, 64, 0.34);
+  backdrop-filter: blur(6px);
+}
+
+.notice-modal {
+  position: relative;
+  width: min(460px, calc(100vw - 32px));
+  padding: 24px 24px 22px;
+  border: 1px solid rgba(63, 109, 246, 0.24);
+  border-radius: 22px;
+  background: linear-gradient(180deg, #ffffff 0%, #f7faff 100%);
+  box-shadow: 0 22px 56px rgba(19, 35, 74, 0.2);
+}
+
+.notice-modal h3 {
+  margin: 0;
+  color: #38465a;
+  font-size: 24px;
+}
+
+.notice-modal p {
+  margin: 10px 0 0;
+  color: #596579;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.notice-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.notice-close {
+  min-width: 108px;
+  height: 38px;
+  border: 1px solid #3f6df6;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #495565;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.notice-close:hover,
+.notice-close:focus-visible {
+  background: #3f6df6;
+  border-color: #3f6df6;
+  color: #ffffff;
+  outline: none;
+}
+
 .status-pill {
   color: #495565;
   font-weight: 500;
@@ -452,7 +517,7 @@ input {
   position: fixed;
   top: 0;
   left: 0;
-  width: 1100px;
+  width: 794px;
   opacity: 0;
   z-index: -1;
   overflow: visible;
@@ -460,13 +525,97 @@ input {
 }
 
 .pdf-capture-frame {
-  width: 1100px;
+  width: 794px;
   background: #ffffff;
   overflow: visible;
 }
 
 .pdf-capture-frame .certificate-paper {
   box-shadow: none;
+}
+
+.pdf-capture-frame .certificate-paper--pdf {
+  width: 794px;
+  padding: 26px 28px 30px;
+  border: none;
+}
+
+.pdf-capture-frame .certificate-paper--pdf .certificate-logo {
+  width: min(250px, 100%);
+}
+
+.pdf-capture-frame .certificate-paper--pdf .certificate-title {
+  margin: 38px 0 30px;
+  font-size: 21px;
+}
+
+.pdf-capture-frame .certificate-paper--pdf .certificate-intro,
+.pdf-capture-frame .certificate-paper--pdf .certificate-legal {
+  font-size: 16px;
+  line-height: 1.38;
+}
+
+.pdf-capture-frame .certificate-paper--pdf .certificate-meta {
+  margin-top: 24px;
+  gap: 14px;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.pdf-capture-frame .certificate-paper--pdf .certificate-meta h3 {
+  font-size: 16px;
+}
+
+.pdf-capture-frame .certificate-paper--pdf .certificate-meta p,
+.pdf-capture-frame .certificate-paper--pdf .certificate-consultation-date {
+  font-size: 14px;
+}
+
+.pdf-capture-frame .certificate-paper--pdf .certificate-records {
+  margin-top: 18px;
+}
+
+.pdf-capture-frame .certificate-paper--pdf .certificate-records__head,
+.pdf-capture-frame .certificate-paper--pdf .certificate-records__row {
+  grid-template-columns: 1.05fr 1.15fr 0.45fr;
+  gap: 18px;
+}
+
+.pdf-capture-frame .certificate-paper--pdf .certificate-records__head {
+  display: grid;
+  font-size: 15px;
+}
+
+.pdf-capture-frame .certificate-paper--pdf .certificate-records__row {
+  margin-top: 6px;
+  padding: 0;
+  border-bottom: none;
+  font-size: 14px;
+}
+
+.pdf-capture-frame .certificate-paper--pdf .certificate-records__row span {
+  display: block;
+  text-align: left;
+}
+
+.pdf-capture-frame .certificate-paper--pdf .certificate-records__head span:last-child,
+.pdf-capture-frame .certificate-paper--pdf .certificate-records__row span:last-child {
+  text-align: center;
+}
+
+.pdf-capture-frame .certificate-paper--pdf .certificate-records__head span:nth-child(2),
+.pdf-capture-frame .certificate-paper--pdf .certificate-records__row span:nth-child(2) {
+  justify-self: stretch;
+  width: auto;
+  text-align: left;
+  transform: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pdf-capture-frame .certificate-paper--pdf .certificate-records__row small {
+  display: none;
 }
 
 .certificate-layer {
@@ -524,7 +673,7 @@ input {
 }
 
 .certificate-paper {
-  border: 6px solid #3f6df6;
+  border: 4px solid #3f6df6;
   background: #ffffff;
   padding: 34px 48px 44px;
   box-shadow: 0 22px 50px rgba(20, 34, 66, 0.16);
@@ -906,6 +1055,26 @@ input {
 
   .result-table__row span {
     font-size: 15px;
+  }
+
+  .notice-modal {
+    padding: 22px 18px 18px;
+  }
+
+  .notice-modal h3 {
+    font-size: 21px;
+  }
+
+  .notice-modal p {
+    font-size: 14px;
+  }
+
+  .notice-actions {
+    margin-top: 18px;
+  }
+
+  .notice-close {
+    width: 100%;
   }
 
   .result-actions {
