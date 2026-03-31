@@ -85,11 +85,19 @@ function DownloadIcon() {
 }
 
 function buildQueryString(formData) {
-  const params = new URLSearchParams({
-    dni: formData.documento.trim(),
-    nombre: formData.nombres.trim(),
-    apellido: formData.apellidos.trim(),
-  })
+  const params = new URLSearchParams()
+
+  if (formData.documento.trim()) {
+    params.set('dni', formData.documento.trim())
+  }
+
+  if (formData.nombres.trim()) {
+    params.set('nombre', formData.nombres.trim())
+  }
+
+  if (formData.apellidos.trim()) {
+    params.set('apellido', formData.apellidos.trim())
+  }
 
   return params.toString()
 }
@@ -177,30 +185,161 @@ function formatDisplayDate(value) {
   return normalizedValue
 }
 
+function formatDisplayDateTime(value) {
+  if (!value) {
+    return 'Sin dato'
+  }
+
+  const normalizedValue = String(value).trim()
+
+  if (!normalizedValue) {
+    return 'Sin dato'
+  }
+
+  const fullDateTimeMatch = normalizedValue.match(/^(\d{2}-\d{2}-\d{4})(?:\s+(\d{2}:\d{2}:\d{2}))?$/)
+
+  if (fullDateTimeMatch) {
+    return fullDateTimeMatch[2]
+      ? `${fullDateTimeMatch[1]} ${fullDateTimeMatch[2]}`
+      : fullDateTimeMatch[1]
+  }
+
+  const isoDateTimeMatch = normalizedValue.match(
+    /^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}:\d{2}:\d{2}))?/,
+  )
+
+  if (isoDateTimeMatch) {
+    const [, year, month, day, time] = isoDateTimeMatch
+    return time ? `${day}-${month}-${year} ${time}` : `${day}-${month}-${year}`
+  }
+
+  return normalizedValue
+}
+
+function formatUppercaseText(value) {
+  if (!value) {
+    return 'Sin dato'
+  }
+
+  const normalizedValue = String(value).trim()
+  return normalizedValue ? normalizedValue.toUpperCase() : 'Sin dato'
+}
+
+function formatPartyNameWithoutComma(value) {
+  if (!value) {
+    return 'Sin dato'
+  }
+
+  const normalizedValue = String(value).trim()
+
+  if (!normalizedValue) {
+    return 'Sin dato'
+  }
+
+  const parts = normalizedValue.split(',').map((part) => part.trim()).filter(Boolean)
+
+  if (parts.length === 2) {
+    return `${parts[1]} ${parts[0]}`.toUpperCase()
+  }
+
+  return normalizedValue.toUpperCase()
+}
+
+function formatMoney(value) {
+  if (value === null || value === undefined || value === '') {
+    return 'Sin dato'
+  }
+
+  const normalizedValue = String(value).trim()
+  return normalizedValue ? `$${normalizedValue}` : 'Sin dato'
+}
+
+function buildApi1CaseFile(item) {
+  const number = item.nro_expediente ? `N° : ${item.nro_expediente}` : 'Sin dato'
+  const actor = item.actor?.trim()
+  const debtor = formatPartyNameWithoutComma(item.deudor)
+  const matter = item.sobre?.trim()
+
+  if (!actor && !matter) {
+    return number
+  }
+
+  const segments = [`Caratulados: ${actor || 'Sin dato'} c/ ${debtor}`]
+
+  if (matter) {
+    segments.push(`por ${matter}`)
+  }
+
+  return `${number} ${segments.join(' ')}`
+}
+
+function buildApi2CaseFile(item) {
+  const number = item.numeroExpediente ? `N° : ${item.numeroExpediente}` : 'Sin dato'
+  const claimant = [item.apellidoDemandante, item.nombreDemandante]
+    .filter(Boolean)
+    .join(', ')
+    .trim()
+  const debtor = [item.apellidoDeudor, item.nombreDeudor]
+    .filter(Boolean)
+    .join(', ')
+    .trim()
+  const matter = item.motivo?.trim()
+
+  if (!claimant && !matter) {
+    return number
+  }
+
+  const segments = [`Caratulados: ${formatUppercaseText(claimant)} c/ ${formatUppercaseText(debtor)}`]
+
+  if (matter) {
+    segments.push(`por ${formatUppercaseText(matter)}`)
+  }
+
+  return `${number} ${segments.join(' ')}`
+}
+
 function getVisualizationRecords(results) {
   return results.flatMap((result) => {
     const content = Array.isArray(result.data?.contenido) ? result.data.contenido : []
 
     if (result.key === 'api1') {
       return content.map((item) => ({
-        fullName: item.deudor?.trim() || 'Sin dato',
-        tribunal: item.juzgado?.trim() || 'Sin dato',
-        startDate: formatDisplayDate(
-          item.alta || item.fechaAlta || item.fecha_alta || item.fechaAltaRegistro || item.fechaRegistro,
+        key: `api1-${item.id ?? item.registro ?? Math.random()}`,
+        tribunal: [item.juzgado?.trim(), item.provincia?.trim()].filter(Boolean).join(' - ') || 'Sin dato',
+        identityDocument: item.dni?.trim() || 'Sin dato',
+        debtor: formatUppercaseText(item.deudor),
+        caseFile: buildApi1CaseFile(item),
+        startDate: formatDisplayDateTime(
+          item.altaCompleta ||
+            item.fechaAltaCompleta ||
+            item.alta ||
+            item.fechaAlta ||
+            item.fecha_alta ||
+            item.fechaAltaRegistro ||
+            item.fechaRegistro,
         ),
+        debtAmount: formatMoney(item.monto || item.montoAdeudado || item.importeAdeudado),
       }))
     }
 
     return content.map((item) => ({
-      fullName:
-        [item.apellidoDeudor, item.nombreDeudor]
-          .filter(Boolean)
-          .join(', ')
-          .trim() || 'Sin dato',
-      tribunal: item.tribunal?.trim() || 'Sin dato',
-      startDate: formatDisplayDate(
-        item.alta || item.fechaAlta || item.fecha_alta || item.fechaAltaRegistro || item.fechaRegistro,
+      key: `api2-${item.id ?? item.registro ?? Math.random()}`,
+      tribunal: [item.tribunal?.trim(), item.provincia?.trim()].filter(Boolean).join(' - ') || 'Sin dato',
+      identityDocument: item.dniDeudor?.trim() || 'Sin dato',
+      debtor: formatUppercaseText(
+        [item.apellidoDeudor, item.nombreDeudor].filter(Boolean).join(', '),
       ),
+      caseFile: buildApi2CaseFile(item),
+      startDate: formatDisplayDateTime(
+        item.altaCompleta ||
+          item.fechaAltaCompleta ||
+          item.alta ||
+          item.fechaAlta ||
+          item.fecha_alta ||
+          item.fechaAltaRegistro ||
+          item.fechaRegistro,
+      ),
+      debtAmount: formatMoney(item.monto || item.montoAdeudado || item.importeAdeudado),
     }))
   })
 }
@@ -225,6 +364,14 @@ function getApiErrorMessage(source, reason) {
   return `${source.label}: no se pudo consultar esta API.`
 }
 
+function isSearchCriteriaValid(formData) {
+  const hasDocument = formData.documento.trim() !== ''
+  const hasNames = formData.nombres.trim() !== ''
+  const hasLastNames = formData.apellidos.trim() !== ''
+
+  return hasDocument || (hasNames && hasLastNames)
+}
+
 function getVisualizationData(resultModal) {
   if (!resultModal) {
     return null
@@ -236,6 +383,30 @@ function getVisualizationData(resultModal) {
     summaryState: getSummaryState(resultModal.responses),
     records: getVisualizationRecords(resultModal.responses),
   }
+}
+
+function getResultDocument(resultModal) {
+  if (!resultModal) {
+    return ''
+  }
+
+  if (resultModal.dni?.trim()) {
+    return resultModal.dni.trim()
+  }
+
+  for (const response of resultModal.responses) {
+    const content = Array.isArray(response.data?.contenido) ? response.data.contenido : []
+
+    for (const item of content) {
+      const recoveredDni = response.key === 'api1' ? item.dni : item.dniDeudor
+
+      if (recoveredDni) {
+        return String(recoveredDni).trim()
+      }
+    }
+  }
+
+  return ''
 }
 
 async function waitForImages(container) {
@@ -301,26 +472,37 @@ function CertificateDocument({ data, variant = 'screen' }) {
           </div>
 
           <div className="certificate-records">
-            <div className="certificate-records__head">
-              <span>Apellidos y Nombres</span>
-              <span>Tribunal</span>
-              <span>Fecha de alta</span>
-            </div>
-
             {data.records.map((record, index) => (
-              <div className="certificate-records__row" key={`${record.fullName}-${record.tribunal}-${index}`}>
-                <span>
-                  <small>Apellidos y Nombres</small>
-                  {record.fullName}
-                </span>
-                <span>
-                  <small>Tribunal</small>
-                  {record.tribunal}
-                </span>
-                <span>
-                  <small>Fecha de alta</small>
-                  {record.startDate}
-                </span>
+              <div className="certificate-record-card" key={`${record.key}-${index}`}>
+                <div className="certificate-record-card__row">
+                  <span className="certificate-record-card__label">Tribunal:</span>
+                  <span className="certificate-record-card__value">{record.tribunal}</span>
+                </div>
+
+                <div className="certificate-record-card__row">
+                  <span className="certificate-record-card__label">Doc. Identidad:</span>
+                  <span className="certificate-record-card__value">{record.identityDocument}</span>
+                </div>
+
+                <div className="certificate-record-card__row">
+                  <span className="certificate-record-card__label">Deudor:</span>
+                  <span className="certificate-record-card__value">{record.debtor}</span>
+                </div>
+
+                <div className="certificate-record-card__row">
+                  <span className="certificate-record-card__label">Expediente:</span>
+                  <span className="certificate-record-card__value">{record.caseFile}</span>
+                </div>
+
+                <div className="certificate-record-card__row">
+                  <span className="certificate-record-card__label">Fecha de Alta:</span>
+                  <span className="certificate-record-card__value">{record.startDate}</span>
+                </div>
+
+                <div className="certificate-record-card__row">
+                  <span className="certificate-record-card__label">Monto Adeudado:</span>
+                  <span className="certificate-record-card__value">{record.debtAmount}</span>
+                </div>
               </div>
             ))}
           </div>
@@ -352,7 +534,7 @@ function App() {
   const certificateCloseTimeoutRef = useRef(null)
   const downloadCertificateRef = useRef(null)
 
-  const isFormComplete = Object.values(formData).every((value) => value.trim() !== '')
+  const isSearchValid = isSearchCriteriaValid(formData)
 
   useEffect(() => {
     return () => {
@@ -387,7 +569,7 @@ function App() {
   const handleSubmit = async (event) => {
     event.preventDefault()
 
-    if (!isFormComplete) {
+    if (!isSearchValid) {
       setShowError(true)
       return
     }
@@ -545,6 +727,7 @@ function App() {
   const canVisualize = Boolean(resultModal)
   const hasApiWarnings = resultModal ? resultModal.apiErrors.length > 0 : false
   const downloadVisualizationData = getVisualizationData(resultModal)
+  const resultDocument = getResultDocument(resultModal)
 
   return (
     <div className={`app-shell${resultModal ? ' app-shell--modal-open' : ''}`}>
@@ -594,8 +777,8 @@ function App() {
                 value={formData.documento}
                 onChange={handleChange}
                 inputMode="numeric"
-                aria-invalid={showError && formData.documento.trim() === ''}
-                className={showError && formData.documento.trim() === '' ? 'input-error' : ''}
+                aria-invalid={showError && !isSearchValid}
+                className={showError && !isSearchValid ? 'input-error' : ''}
                 required
               />
             </label>
@@ -608,9 +791,8 @@ function App() {
                 value={formData.nombres}
                 onChange={handleChange}
                 autoCapitalize="words"
-                aria-invalid={showError && formData.nombres.trim() === ''}
-                className={showError && formData.nombres.trim() === '' ? 'input-error' : ''}
-                required
+                aria-invalid={showError && !isSearchValid}
+                className={showError && !isSearchValid ? 'input-error' : ''}
               />
             </label>
 
@@ -622,15 +804,14 @@ function App() {
                 value={formData.apellidos}
                 onChange={handleChange}
                 autoCapitalize="words"
-                aria-invalid={showError && formData.apellidos.trim() === ''}
-                className={showError && formData.apellidos.trim() === '' ? 'input-error' : ''}
-                required
+                aria-invalid={showError && !isSearchValid}
+                className={showError && !isSearchValid ? 'input-error' : ''}
               />
             </label>
 
             {showError ? (
               <p className="form-message" role="alert">
-                Debe completar los 3 campos para realizar la busqueda.
+                Debe completar Documento, o Nombres y Apellidos, o los 3 campos para realizar la busqueda.
               </p>
             ) : null}
 
@@ -638,7 +819,7 @@ function App() {
               <button
                 type="submit"
                 className="primary-button"
-                disabled={!isFormComplete || isSearching}
+                disabled={!isSearchValid || isSearching}
               >
                 {isSearching ? 'Buscando...' : 'Buscar'}
               </button>
@@ -679,7 +860,7 @@ function App() {
                 <div className="result-table__row">
                   <div className="result-table__row-cell result-table__dni-column">
                     <span className="result-table__mobile-label">DNI</span>
-                    <span>{resultModal.dni}</span>
+                    <span>{resultDocument}</span>
                   </div>
 
                   <div className="result-table__row-cell result-table__cell-center result-table__deudor-column">
